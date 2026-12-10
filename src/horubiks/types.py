@@ -1,0 +1,2 @@
+Pos = int
+Color = str
