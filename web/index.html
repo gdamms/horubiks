@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Horubiks</title>
+  <style>
+    html, body {
+      margin: 0;
+      height: 100%;
+      overflow: hidden;
+      background: #202020;
+    }
+
+    canvas {
+      display: block;
+      touch-action: none;
+      cursor: grab;
+    }
+
+    #bar {
+      position: fixed;
+      top: 10px;
+      left: 10px;
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      font: 13px monospace;
+      color: #ddd;
+    }
+
+    #bar input[type="text"],
+    #bar input[type="number"],
+    #bar button {
+      padding: 4px 6px;
+      font: 13px monospace;
+      background: #2c303d;
+      color: #ffffff;
+      border: 1px solid #555;
+      border-radius: 4px;
+    }
+
+    #bar button { cursor: pointer; }
+
+    #facelets { width: 46ch; }
+    #moves    { width: 22ch; }
+    #nmoves   { width: 5ch; }
+    #speed    { width: 7ch; }
+
+    #facelets, #moves { text-transform: uppercase; }
+    #facelets.bad, #moves.bad { border-color: #e44; }
+
+    #turns { display: flex; gap: 2px; }
+    #turns button { border-bottom-width: 3px; }
+    #turns .white  { border-bottom-color: #ffffff; }
+    #turns .blue   { border-bottom-color: #0051ba; }
+    #turns .red    { border-bottom-color: #c41e3a; }
+    #turns .green  { border-bottom-color: #009e60; }
+    #turns .orange { border-bottom-color: #ff5800; }
+    #turns .yellow { border-bottom-color: #ffd500; }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+<div id="bar">
+  <input id="facelets" type="text" maxlength="54" spellcheck="false" autocomplete="off" placeholder="54 chars from W B R G O Y" value="WWWWWWWWWBBBBBBBBBRRRRRRRRRGGGGGGGGGOOOOOOOOOYYYYYYYYY">
+  <span id="count">0/54</span>
+  <input id="moves" type="text" spellcheck="false" autocomplete="off" placeholder="moves e.g. W+R-G+">
+  <button id="play">Play</button>
+  <input id="nmoves" type="number" min="1" max="100" value="20" title="number of random moves">
+  <button id="example">Example</button>
+  <label>speed <input id="speed" type="number" min="0" max="5000" step="50" value="400" title="duration of one turn (ms)"> ms</label>
+  <label><input id="labels" type="checkbox" checked> labels</label>
+  <span id="turns">
+    <button class="white" data-face="white" data-dir="+" title="white clockwise">W+</button>
+    <button class="white" data-face="white" data-dir="-" title="white counter-clockwise">W-</button>
+    <button class="blue" data-face="blue" data-dir="+" title="blue clockwise">B+</button>
+    <button class="blue" data-face="blue" data-dir="-" title="blue counter-clockwise">B-</button>
+    <button class="red" data-face="red" data-dir="+" title="red clockwise">R+</button>
+    <button class="red" data-face="red" data-dir="-" title="red counter-clockwise">R-</button>
+    <button class="green" data-face="green" data-dir="+" title="green clockwise">G+</button>
+    <button class="green" data-face="green" data-dir="-" title="green counter-clockwise">G-</button>
+    <button class="orange" data-face="orange" data-dir="+" title="orange clockwise">O+</button>
+    <button class="orange" data-face="orange" data-dir="-" title="orange counter-clockwise">O-</button>
+    <button class="yellow" data-face="yellow" data-dir="+" title="yellow clockwise">Y+</button>
+    <button class="yellow" data-face="yellow" data-dir="-" title="yellow counter-clockwise">Y-</button>
+  </span>
+</div>
+<script type="module">
+import * as THREE from 'three';
+
+const vertex = (n) => new THREE.Vector3(
+  n % 4,
+  Math.floor(n / 4) % 4,
+  Math.floor(n / 16)
+).divideScalar(3).subScalar(0.5);
+
+const SQUARES = [
+  [60, 61, 57, 56], [61, 62, 58, 57], [62, 63, 59, 58], [56, 57, 53, 52], [57, 58, 54, 53], [58, 59, 55, 54], [52, 53, 49, 48], [53, 54, 50, 49], [54, 55, 51, 50],
+  [32, 48, 49, 33], [33, 49, 50, 34], [34, 50, 51, 35], [16, 32, 33, 17], [17, 33, 34, 18], [18, 34, 35, 19], [0, 16, 17, 1], [1, 17, 18, 2], [2, 18, 19, 3],
+  [40, 56, 60, 44], [36, 52, 56, 40], [32, 48, 52, 36], [24, 40, 44, 28], [20, 36, 40, 24], [16, 32, 36, 20], [8, 24, 28, 12], [4, 20, 24, 8], [0, 16, 20, 4],
+  [47, 63, 62, 46], [46, 62, 61, 45], [45, 61, 60, 44], [31, 47, 46, 30], [30, 46, 45, 29], [29, 45, 44, 28], [15, 31, 30, 14], [14, 30, 29, 13], [13, 29, 28, 12],
+  [35, 51, 55, 39], [39, 55, 59, 43], [43, 59, 63, 47], [19, 35, 39, 23], [23, 39, 43, 27], [27, 43, 47, 31], [3, 19, 23, 7], [7, 23, 27, 11], [11, 27, 31, 15],
+  [4, 5, 1, 0], [5, 6, 2, 1], [6, 7, 3, 2], [8, 9, 5, 4], [9, 10, 6, 5], [10, 11, 7, 6], [12, 13, 9, 8], [13, 14, 10, 9], [14, 15, 11, 10],
+];
+
+const WHITE = 0xffffff, BLUE = 0x0051ba, RED = 0xc41e3a, GREEN = 0x009e60, ORANGE = 0xff5800, YELLOW = 0xffd500;
+const COLORS = {
+  0: WHITE, 1: WHITE, 2: WHITE, 3: WHITE, 4: WHITE, 5: WHITE, 6: WHITE, 7: WHITE, 8: WHITE,
+  9: BLUE, 10: BLUE, 11: BLUE, 12: BLUE, 13: BLUE, 14: BLUE, 15: BLUE, 16: BLUE, 17: BLUE,
+  18: RED, 19: RED, 20: RED, 21: RED, 22: RED, 23: RED, 24: RED, 25: RED, 26: RED,
+  27: GREEN, 28: GREEN, 29: GREEN, 30: GREEN, 31: GREEN, 32: GREEN, 33: GREEN, 34: GREEN, 35: GREEN,
+  36: ORANGE, 37: ORANGE, 38: ORANGE, 39: ORANGE, 40: ORANGE, 41: ORANGE, 42: ORANGE, 43: ORANGE, 44: ORANGE,
+  45: YELLOW, 46: YELLOW, 47: YELLOW, 48: YELLOW, 49: YELLOW, 50: YELLOW, 51: YELLOW, 52: YELLOW, 53: YELLOW,
+};
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x1d202b);
+
+const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 100);
+camera.position.set(1.6, 1.3, 2.0);
+camera.lookAt(0, 0, 0);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(devicePixelRatio);
+renderer.setSize(innerWidth, innerHeight);
+document.body.appendChild(renderer.domElement);
+
+const cube = new THREE.Group();
+scene.add(cube);
+
+function makeLabel(text) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  ctx.font = 'bold 80px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineWidth = 10;
+  ctx.strokeStyle = 'white';
+  ctx.strokeText(text, 64, 68);
+  ctx.fillStyle = 'black';
+  ctx.fillText(text, 64, 68);
+  const material = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas) });
+  const sprite = new THREE.Sprite(material);
+  sprite.scale.setScalar(0.18);
+  return sprite;
+}
+
+const materials = [];
+const parts = [];
+const cubeCenter = new THREE.Vector3(0, 0, 0);
+
+SQUARES.forEach((sq, index) => {
+    const [a, b, c, d] = sq.map(vertex);
+
+    const geometry = new THREE.BufferGeometry().setFromPoints([a, b, c, a, c, d]);
+    geometry.computeVertexNormals();
+    const mesh = new THREE.Mesh(
+      geometry,
+      new THREE.MeshBasicMaterial({ color: COLORS[index], side: THREE.DoubleSide })
+    );
+    materials.push(mesh.material);
+    cube.add(mesh);
+
+    const outline = new THREE.LineLoop(
+      new THREE.BufferGeometry().setFromPoints([a, b, c, d]),
+      new THREE.LineBasicMaterial({ color: 0x000000 })
+    );
+    cube.add(outline);
+
+    const center = new THREE.Vector3().add(a).add(b).add(c).add(d).multiplyScalar(0.25);
+    const outward = center.clone().normalize()
+    const label = makeLabel(String(index));
+    label.position.copy(center).add(outward.multiplyScalar(0.05));
+    cube.add(label);
+    parts.push([mesh, outline, label]);
+});
+
+const LETTERS = { W: WHITE, B: BLUE, R: RED, G: GREEN, O: ORANGE, Y: YELLOW };
+const input = document.getElementById('facelets');
+const count = document.getElementById('count');
+input.addEventListener('input', () => {
+  const v = input.value.toUpperCase();
+  count.textContent = `${v.length}/54`;
+  const valid = /^[WBRGOY]*$/.test(v);
+  input.classList.toggle('bad', !valid);
+  if (valid && v.length === 54) setFacelets(v);
+});
+
+const N = SQUARES.length;
+const identity = () => Array.from({ length: N }, (_, i) => Array.from({ length: N }, (_, j) => +(i === j)));
+const transpose = (m) => m[0].map((_, j) => m.map((row) => row[j]));
+const multiply = (a, b) => a.map((row) => b[0].map((_, j) => row.reduce((s, v, k) => s + v * b[k][j], 0)));
+
+const FACES = {
+  white: new THREE.Vector3(0, 0, 1), yellow: new THREE.Vector3(0, 0, -1),
+  green: new THREE.Vector3(0, 1, 0), blue: new THREE.Vector3(0, -1, 0),
+  orange: new THREE.Vector3(1, 0, 0), red: new THREE.Vector3(-1, 0, 0),
+};
+
+const centers = SQUARES.map((sq) => sq.map(vertex).reduce((c, v) => c.add(v), new THREE.Vector3()).multiplyScalar(0.25));
+const CW = -Math.PI / 2
+
+const ROT = {}, LAYER = {};
+for (const [face, normal] of Object.entries(FACES)) {
+  LAYER[face] = SQUARES.map((sq) => sq.every((n) => vertex(n).dot(normal) > 1 / 6 - 1e-6));
+  const R = Array.from({ length: N }, () => new Array(N).fill(0));
+  centers.forEach((c, old) => {
+    if (!LAYER[face][old]) { R[old][old] = 1; return; }
+    const moved = c.clone().applyAxisAngle(normal, CW);
+    const next = centers.findIndex((o) => o.distanceTo(moved) < 1e-6);
+    R[next][old] = 1;
+  });
+  ROT[face] = R;
+}
+
+let colorOf = Array.from({ length: N }, (_, i) => COLORS[i]); // color of each square
+let state = identity();
+
+function refreshColors() {
+  for (let p = 0; p < N; p++) materials[p].color.setHex(colorOf[state[p].indexOf(1)]);
+}
+
+let turning = false;
+const getDuration = () => Math.max(0, parseFloat(document.getElementById('speed').value) || 0);
+function rotateFace(face, dir = '+', duration = getDuration()) {
+  if (turning || !FACES[face]) return Promise.resolve();
+  turning = true;
+  const normal = FACES[face];
+  const pivot = new THREE.Group();
+  cube.add(pivot);
+  LAYER[face].forEach((inLayer, i) => { if (inLayer) parts[i].forEach((o) => pivot.add(o)); });
+  const target = (dir === '+' ? 1 : -1) * CW;
+  const start = performance.now();
+  return new Promise((resolve) => {
+    const step = (now) => {
+      const t = duration > 0 ? Math.min((now - start) / duration, 1) : 1;
+      const eased = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      pivot.quaternion.setFromAxisAngle(normal, target * eased);
+      if (t < 1) return requestAnimationFrame(step);
+      [...pivot.children].forEach((o) => cube.add(o));
+      cube.remove(pivot);
+      let rot = ROT[face];
+      rot = dir === '+' ? rot : transpose(rot);
+      state = multiply(rot, state);
+      refreshColors();
+      turning = false;
+      resolve();
+    };
+    requestAnimationFrame(step);
+  });
+}
+window.rotateFace = rotateFace;
+window.getState = () => state;
+window.ROTATIONS = ROT;
+
+function setFacelets(v) {
+  colorOf = [...v.toUpperCase()].map((ch) => LETTERS[ch]);
+  state = identity();
+  refreshColors();
+}
+
+const LETTER_FACE = { W: 'white', B: 'blue', R: 'red', G: 'green', O: 'orange', Y: 'yellow' };
+function parseMoves(moves) {
+  const str = (Array.isArray(moves) ? moves.join('') : String(moves)).replace(/\s+/g, '').toUpperCase();
+  return /^([WBRGOY][+-])*$/.test(str) ? str.match(/../g) || [] : null;
+}
+async function playMoves(facelets, moves, duration = getDuration()) {
+  const list = parseMoves(moves);
+  if (!list) throw new Error('moves must look like W+R-G+');
+  if (facelets) {
+    if (!/^[WBRGOY]{54}$/i.test(facelets)) throw new Error('facelets must be 54 chars from WBRGOY');
+    setFacelets(facelets);
+  }
+  for (const m of list) await rotateFace(LETTER_FACE[m[0]], m[1], duration);
+}
+window.playMoves = playMoves;
+
+const movesInput = document.getElementById('moves');
+document.getElementById('play').addEventListener('click', async () => {
+  const list = parseMoves(movesInput.value);
+  movesInput.classList.toggle('bad', !list);
+  if (list) await playMoves(null, list);
+});
+
+const FACE_LETTER = Object.fromEntries(Object.entries(LETTER_FACE).map(([l, f]) => [f, l]));
+const COLOR_LETTER = { [WHITE]: 'W', [BLUE]: 'B', [RED]: 'R', [GREEN]: 'G', [ORANGE]: 'O', [YELLOW]: 'Y' };
+function makeExample(n) {
+  const faces = Object.keys(FACES);
+  const moves = [];
+  let st = identity();
+  for (let i = 0; i < n; i++) {
+    let face;
+    do { face = faces[Math.floor(Math.random() * faces.length)]; }
+    while (moves.length && moves[moves.length - 1].face === face);
+    const dir = Math.random() < 0.5 ? '+' : '-';
+    moves.push({ face, dir });
+    let rot = ROT[face];
+    rot = dir === '+' ? rot : transpose(rot);
+    st = multiply(rot, st);
+  }
+  const solvedColors = Array.from({ length: N }, (_, i) => COLORS[i]);
+  const facelets = st.map((row) => COLOR_LETTER[solvedColors[row.indexOf(1)]]).join('');
+  const inverse = moves.reverse().map((m) => FACE_LETTER[m.face] + (m.dir === '+' ? '-' : '+'));
+  return { facelets, inverse };
+}
+document.getElementById('example').addEventListener('click', () => {
+  if (turning) return;
+  const n = Math.max(1, Math.min(100, parseInt(document.getElementById('nmoves').value, 10) || 10));
+  const { facelets, inverse } = makeExample(n);
+  setFacelets(facelets);
+  input.value = facelets;
+  input.classList.remove('bad');
+  count.textContent = '54/54';
+  movesInput.value = inverse.join('');
+  movesInput.classList.remove('bad');
+});
+window.makeExample = makeExample;
+
+document.querySelectorAll('#turns button').forEach((b) => {
+  b.addEventListener('click', () => rotateFace(b.dataset.face, b.dataset.dir));
+});
+
+document.getElementById('labels').addEventListener('change', (e) => {
+  parts.forEach(([, , label]) => { label.visible = e.target.checked; });
+});
+
+const SPEED = 0.008;
+let dragging = false, lastX = 0, lastY = 0;
+const canvas = renderer.domElement;
+
+canvas.addEventListener('pointerdown', (e) => {
+  dragging = true; lastX = e.clientX; lastY = e.clientY;
+  canvas.setPointerCapture(e.pointerId);
+  canvas.style.cursor = 'grabbing';
+});
+canvas.addEventListener('pointerup', () => { dragging = false; canvas.style.cursor = 'grab'; });
+canvas.addEventListener('pointermove', (e) => {
+  if (!dragging) return;
+  const dx = e.clientX - lastX, dy = e.clientY - lastY;
+  lastX = e.clientX; lastY = e.clientY;
+
+  camera.updateMatrixWorld();
+  const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+  const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+  const forward = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 2);
+
+  let q;
+  const axis = right.multiplyScalar(dy).add(up.multiplyScalar(dx));
+  if (axis.lengthSq() === 0) return;
+  q = new THREE.Quaternion().setFromAxisAngle(axis.normalize(), Math.hypot(dx, dy) * SPEED);
+  cube.quaternion.premultiply(q).normalize();
+});
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const d = camera.position.length() * Math.exp(e.deltaY * 0.001);
+  camera.position.setLength(THREE.MathUtils.clamp(d, 1.5, 15));
+}, { passive: false });
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+renderer.setAnimationLoop(() => renderer.render(scene, camera));
+</script>
+</body>
+</html>
