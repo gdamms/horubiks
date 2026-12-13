@@ -1,51 +1,50 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from typing import TYPE_CHECKING, Self
 
-from .cube import Cube
-from .types import Pos
+from .perm import Perm
+from .types import N_STICKERS, Pos
+
+if TYPE_CHECKING:
+    from .cube import Cube
 
 
 class Move:
+
     __slots__ = ("perm",)
 
-    def __init__(self, perm: Mapping[Pos, Pos] | None = None):
-        self.perm: dict[Pos, Pos] = {d: s for d, s in (perm or {}).items() if d != s}
+    def __init__(self, perm: Perm | tuple[Pos, ...] | Mapping[Pos, Pos]):
+        self.perm = perm if isinstance(perm, Perm) else Perm(perm, N_STICKERS)
 
     @classmethod
-    def identity(cls) -> 'Move':
-        return cls()
+    def identity(cls) -> Self:
+        return cls(Perm.identity(N_STICKERS))
 
     def __call__(self, state: Cube) -> Cube:
-        src = self.perm
-        return Cube({p: state[src.get(p, p)] for p in state.stickers})
+        return state.apply(self)
 
     def __mul__(self, other: Move) -> Move:
         if not isinstance(other, Move):
             return NotImplemented
-        a, b = self.perm, other.perm
-        return Move({p: a.get(b.get(p, p), b.get(p, p)) for p in a.keys() | b.keys()})
+        return Move(self.perm * other.perm)
 
     def __invert__(self) -> Move:
-        return Move({s: d for d, s in self.perm.items()})
+        return Move(~self.perm)
 
     def __pow__(self, n: int) -> Move:
         if not isinstance(n, int):
             return NotImplemented
-        base = self if n >= 0 else ~self
-        result = Move.identity()
-        for _ in range(abs(n)):
-            result = result * base
-        return result
+        return Move(self.perm**n)
 
     def __eq__(self, other: object) -> bool:
         return isinstance(other, Move) and self.perm == other.perm
 
     def __hash__(self) -> int:
-        return hash(frozenset(self.perm.items()))
+        return hash(self.perm)
 
     def __repr__(self) -> str:
-        return f"Move({self.perm})"
+        return f"Move({self.perm!r})"
 
 
 White = Move(
