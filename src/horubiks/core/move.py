@@ -107,3 +107,12 @@ GreenInv = ~Green
 BlueInv = ~Blue
 OrangeInv = ~Orange
 RedInv = ~Red
+
+MOVES: dict[str, Move] = {
+    "W": White, "W'": WhiteInv,
+    "Y": Yellow, "Y'": YellowInv,
+    "G": Green, "G'": GreenInv,
+    "B": Blue, "B'": BlueInv,
+    "O": Orange, "O'": OrangeInv,
+    "R": Red, "R'": RedInv,
+}
